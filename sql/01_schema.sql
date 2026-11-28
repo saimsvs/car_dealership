@@ -45,7 +45,7 @@ seller_type varchar(50) not null check (seller_type in ('customer', 'dealer', 'm
 CREATE table if not EXISTS purchase(
 purchase_id int GENERATED ALWAYS AS IDENTITY primary key,
 purchase_date  date not null,
-buying_price NUMERIC(12,2),
+buying_price NUMERIC(12,2) not null,
 seller_id int not null,
 car_id  int not null,
 foreign key (seller_id) references  seller(seller_id),

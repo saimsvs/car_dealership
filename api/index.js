@@ -10,6 +10,12 @@
 import express from 'express';
 import cors from 'cors';
 import { pool } from '../db.js';
+import { ah } from '../routes/ah.js';
+import cars from '../routes/cars.js';
+import purchases from '../routes/purchases.js';
+import maintenance from '../routes/maintenance.js';
+import people from '../routes/people.js';
+import sales from '../routes/sales.js';
 
 const app = express();
 
@@ -24,9 +30,6 @@ app.use(
   })
 );
 
-// Wrap async handlers so a rejected promise reaches Express.
-const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-
 // ------------------------------------------------------------
 // GET /api/ping - proves GitHub -> Vercel -> Neon end to end.
 // ------------------------------------------------------------
@@ -39,19 +42,13 @@ app.get(
 );
 
 // ------------------------------------------------------------
-// GET /api/cars - every car with its status.
+// Routers - one per screen (see routes/).
 // ------------------------------------------------------------
-app.get(
-  '/api/cars',
-  ah(async (req, res) => {
-    const { rows } = await pool.query(
-      `SELECT car_id, model, registration, chassis_no, engine_no, colour, status
-         FROM car
-        ORDER BY car_id`
-    );
-    res.json(rows);
-  })
-);
+app.use('/api/cars', cars);
+app.use('/api/purchases', purchases);
+app.use('/api/maintenance', maintenance);
+app.use('/api', people);          // /api/customers, /api/sellers, /api/employees
+app.use('/api/sales', sales);
 
 // ------------------------------------------------------------
 // Fallbacks
@@ -68,7 +65,9 @@ app.use((err, req, res, next) => {
     '23503': 400, // foreign_key_violation
     '23514': 400, // check_violation
     '23502': 400, // not_null_violation
-    P0001: 400,   // RAISE EXCEPTION from our triggers
+    P0001: 400,   // RAISE EXCEPTION from our triggers / procedures
+    '22P02': 400, // invalid input (e.g. text where a number is expected)
+    '42883': 501, // procedure not written yet (sp_reserve_car, sp_cancel_reservation)
   };
   const status = err.code ? pgCodes[err.code] ?? 500 : 500;
   if (status === 500) console.error(err);

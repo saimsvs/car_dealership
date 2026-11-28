@@ -14,24 +14,27 @@ car_dealership/
 ├── routes/               Route modules imported by api/index.js.
 │                         Kept OUT of api/ so Vercel doesn't deploy each
 │                         file as a separate function.
-│   ├── cars.js           GET /api/cars, /api/cars/:id, PATCH status
-│   ├── purchases.js      POST /api/purchases  (car + purchase + payment)
-│   ├── maintenance.js    POST /api/maintenance, GET by car
-│   ├── customers.js      GET/POST /api/customers
-│   ├── sales.js          POST /api/sales, PATCH transfer
-│   ├── transactions.js   POST /api/transactions (token, refund, payments)
-│   └── reports.js        3 read-only report endpoints
+│   ├── cars.js           GET /api/cars?status=, PATCH /api/cars/:id/available
+│   ├── purchases.js      POST /api/purchases  (CALL sp_record_purchase)
+│   ├── maintenance.js    GET/POST /api/maintenance
+│   ├── people.js         GET/POST /api/customers, /api/sellers; GET /api/employees
+│   └── sales.js          GET/POST /api/sales, POST :id/complete, :id/cancel,
+│                         PATCH :id/transfer
 ├── db.js                 pg Pool (module scope, max 3)
 ├── server.js             local dev entry: npm run dev
 ├── sql/
 │   ├── 01_schema.sql     8 tables, 54 columns, 9 FKs
 │   ├── 02_triggers.sql   CNIC expiry, transfer due date, buy-back rules
-│   ├── 03_seed.sql       demo data (to write)
-│   └── 04_queries.sql    report queries kept for the report/demo
+│   ├── 03_procedures.sql sp_record_purchase, fn_amount_paid, sp_complete_sale
+│   ├── 04_seed.sql       demo data (to write)
+│   └── 05_queries.sql    report queries kept for the report/demo
+├── index.html            Vite entry page
+├── vite.config.js        dev proxy: /api -> localhost:3000
 ├── src/                  React app (Vite)
-│   ├── components/       small reusable pieces
-│   ├── pages/            one per screen
-│   ├── lib/              fetch wrappers, formatters
+│   ├── App.jsx           tab bar for the 5 screens
+│   ├── components/ui.jsx shared form fields, messages, badges
+│   ├── pages/            Cars, Purchase, Expenses, Customers, Sales
+│   ├── lib/              api.js (fetch wrapper), hooks.js
 │   └── assets/
 ├── public/               static files copied as-is by Vite
 ├── docs/
@@ -46,29 +49,47 @@ car_dealership/
 
 ## Screens (from the doc's use cases)
 
-| # | Screen | Data shown | Endpoint(s) |
+| # | Screen | Doc use cases | Backed by |
 |---|---|---|---|
-| 1 | Inventory | cars, filter by status | `GET /api/cars?status=` |
-| 2 | Car detail | purchase, repairs, payments, sale, transfer | `GET /api/cars/:id` |
-| 3 | New purchase | seller, price, date, payment mode, car details | `POST /api/purchases` |
-| 4 | New sale | customer, price, token/payment | `POST /api/sales` |
-| 5 | Customers | list + register | `GET` / `POST /api/customers` |
-| 6 | Reports | profit per car, pending payments, overdue transfers | `GET /api/reports/*` |
+| 1 | Cars | 5 (view available cars), mark available (rule 5) | `GET /api/cars`, `PATCH .../available` |
+| 2 | Purchase | 1 (record purchase) + add seller | `sp_record_purchase` |
+| 3 | Expenses | 2 (repair / paint / parts expenses) | `INSERT maintenance` |
+| 4 | Customers | 3 (register customer) | `INSERT customer` (CNIC trigger) |
+| 5 | Sales | 4 (sale), token/refund (rule 7), transfer (rule 9), overdue (5) | `sp_reserve_car`*, `sp_complete_sale`, `sp_cancel_reservation`*, `UPDATE sale` |
+
+\* not written yet - the API answers 501 until the procedure exists.
 
 ## Setup (from scratch)
 
 ```bash
 npm install
-cp .env.example .env          # then paste the Neon connection string
+cp .env.example .env          # then paste the Neon connection strings
 
-# database (only when the schema changes)
-psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/01_schema.sql
+# database (only when the SQL changes)
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/01_schema.sql      # WARNING: drops all data
 psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/02_triggers.sql
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/03_procedures.sql
 
-# run the API
-npm run dev                   # http://localhost:3000
-curl http://localhost:3000/api/ping
+# run locally - two terminals
+npm run dev                   # API  -> http://localhost:3000
+npm run web                   # app  -> http://localhost:5173
 ```
+
+## Deploy (free: Vercel Hobby + Neon free tier)
+
+One-time setup:
+
+1. Push this repo to GitHub.
+2. vercel.com -> sign up with GitHub (Hobby plan) -> **Add New -> Project** -> import the repo.
+3. Framework preset: **Vite** (build `vite build`, output `dist` - also set in `vercel.json`).
+4. **Environment Variables**: `DATABASE_URL` = the Neon **pooled** string (host contains `-pooler`).
+5. **Deploy**. Then open `https://<your-project>.vercel.app/api/ping` - it should return `{"ok":true,...}`.
+
+After that, every `git push` to `main` redeploys automatically; pushes to other
+branches get their own preview URL.
+
+The SQL files are **not** run by Vercel. Whenever they change, run them against
+Neon yourself with `psql "$DIRECT_URL" ...` (see Setup).
 
 ## Environments
 
