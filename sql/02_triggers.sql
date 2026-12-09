@@ -109,3 +109,258 @@ ALTER TABLE financial_transaction
 ALTER TABLE financial_transaction
     ADD CONSTRAINT ref_required_for_instrument
     CHECK (payment_mode = 'cash' OR reference_no IS NOT NULL);
+
+
+-- Additional business-rule triggers
+CREATE OR REPLACE FUNCTION validate_transfer_status()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.transfer_status = 'completed'
+       AND NEW.sale_status <> 'completed' THEN
+        RAISE EXCEPTION
+            'Ownership transfer cannot be completed before the sale is completed.';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_validate_transfer_status ON Sale;
+
+CREATE TRIGGER trg_validate_transfer_status
+BEFORE INSERT OR UPDATE OF transfer_status, sale_status ON Sale
+FOR EACH ROW
+EXECUTE FUNCTION validate_transfer_status();
+
+
+-- =========================================================
+-- 2. Validate financial transactions
+-- =========================================================
+-- Rules enforced:
+--   * Purchase payments cannot exceed the purchase price.
+--   * Repair payments cannot exceed the maintenance cost.
+--   * A token can only be received for a reserved sale.
+--   * Total tokens cannot exceed the selling price.
+--   * A sale payment can only be recorded for a reserved sale.
+--   * A sale payment cannot exceed the outstanding balance.
+--   * A token refund can only be recorded after cancellation.
+--   * Token refunds must return the full token amount, without deduction.
+--
+-- NOTE:
+-- The procedure that cancels a reservation first changes sale_status to
+-- 'cancelled', then inserts the full refund. Both operations occur in one
+-- transaction, so a failure rolls back the cancellation as well.
+
+CREATE OR REPLACE FUNCTION validate_financial_transaction()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_purchase_price NUMERIC(14,2);
+    v_purchase_paid NUMERIC(14,2);
+
+    v_repair_cost NUMERIC(14,2);
+    v_repair_paid NUMERIC(14,2);
+
+    v_sale_price NUMERIC(14,2);
+    v_sale_status VARCHAR(20);
+    v_sale_paid NUMERIC(14,2);
+    v_token_total NUMERIC(14,2);
+    v_refund_total NUMERIC(14,2);
+BEGIN
+    IF NEW.amount <= 0 THEN
+        RAISE EXCEPTION 'Transaction amount must be positive';
+    END IF;
+    -- Purchase payment validation
+    IF NEW.txn_type = 'purchase payment' THEN
+        SELECT buying_price
+        INTO v_purchase_price
+        FROM Purchase
+        WHERE purchase_id = NEW.purchase_id
+        FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Purchase record does not exist.';
+        END IF;
+
+        SELECT COALESCE(SUM(amount), 0)
+        INTO v_purchase_paid
+        FROM financial_transaction
+        WHERE purchase_id = NEW.purchase_id
+          AND txn_type = 'purchase payment';
+
+        IF v_purchase_paid + NEW.amount > v_purchase_price THEN
+            RAISE EXCEPTION 'Purchase payment exceeds the purchase price.';
+        END IF;
+    END IF;
+
+    -- Maintenance payment validation
+    IF NEW.txn_type = 'repair payment' THEN
+        SELECT cost
+        INTO v_repair_cost
+        FROM Maintenance
+        WHERE repair_id = NEW.repair_id
+        FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Maintenance record does not exist.';
+        END IF;
+
+        SELECT COALESCE(SUM(amount), 0)
+        INTO v_repair_paid
+        FROM financial_transaction
+        WHERE repair_id = NEW.repair_id
+          AND txn_type = 'repair payment';
+
+        IF v_repair_paid + NEW.amount > v_repair_cost THEN
+            RAISE EXCEPTION 'Repair payment exceeds the maintenance cost.';
+        END IF;
+    END IF;
+
+    -- Sale-related transaction validation
+    IF NEW.txn_type IN ('sale payment', 'token', 'token refund') THEN
+        SELECT selling_price, sale_status
+        INTO v_sale_price, v_sale_status
+        FROM Sale
+        WHERE sale_id = NEW.sale_id
+        FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Sale record does not exist.';
+        END IF;
+
+        SELECT
+            COALESCE(SUM(amount) FILTER (WHERE txn_type IN ('sale payment', 'token')), 0),
+            COALESCE(SUM(amount) FILTER (WHERE txn_type = 'token'), 0),
+            COALESCE(SUM(amount) FILTER (WHERE txn_type = 'token refund'), 0)
+        INTO v_sale_paid, v_token_total, v_refund_total
+        FROM financial_transaction
+        WHERE sale_id = NEW.sale_id;
+
+        IF NEW.txn_type = 'token' THEN
+            IF v_sale_status <> 'reserved' THEN
+                RAISE EXCEPTION 'A token can only be received for a reserved sale.';
+            END IF;
+
+            IF v_token_total + NEW.amount > v_sale_price THEN
+                RAISE EXCEPTION 'Total token amount cannot exceed the selling price.';
+            END IF;
+        ELSIF NEW.txn_type = 'sale payment' THEN
+            IF v_sale_status <> 'reserved' THEN
+                RAISE EXCEPTION 'Sale payment can only be recorded for a reserved sale.';
+            END IF;
+
+            IF v_sale_paid + NEW.amount > v_sale_price THEN
+                RAISE EXCEPTION 'Sale payment exceeds the outstanding sale balance.';
+            END IF;
+        ELSIF NEW.txn_type = 'token refund' THEN
+            IF v_sale_status <> 'cancelled' THEN
+                RAISE EXCEPTION 'Token refund can only be recorded after sale cancellation.';
+            END IF;
+
+            IF v_refund_total > 0 THEN
+                RAISE EXCEPTION 'A token refund has already been recorded for this sale.';
+            END IF;
+
+            IF v_token_total <= 0 OR NEW.amount <> v_token_total THEN
+                RAISE EXCEPTION 'The full token amount must be refunded without deduction.';
+            END IF;
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_validate_financial_transaction ON financial_transaction;
+
+CREATE TRIGGER trg_validate_financial_transaction
+BEFORE INSERT ON financial_transaction
+FOR EACH ROW
+EXECUTE FUNCTION validate_financial_transaction();
+
+
+-- =========================================================
+-- 3. Prevent changing/deleting historical financial records
+-- =========================================================
+-- Financial transactions are the audit trail for payments. Correct mistakes
+-- by using an explicit reversal/refund workflow rather than silently editing
+-- or deleting transaction history.
+
+CREATE OR REPLACE FUNCTION prevent_financial_transaction_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION
+        'Financial transaction history cannot be updated or deleted.';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_prevent_financial_transaction_update ON financial_transaction;
+DROP TRIGGER IF EXISTS trg_prevent_financial_transaction_delete ON financial_transaction;
+
+CREATE TRIGGER trg_prevent_financial_transaction_update
+BEFORE UPDATE ON financial_transaction
+FOR EACH ROW
+EXECUTE FUNCTION prevent_financial_transaction_change();
+
+CREATE TRIGGER trg_prevent_financial_transaction_delete
+BEFORE DELETE ON financial_transaction
+FOR EACH ROW
+EXECUTE FUNCTION prevent_financial_transaction_change();
+
+
+
+CREATE OR REPLACE FUNCTION check_car_can_be_available()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.status = 'available'
+       AND NOT EXISTS (
+           SELECT 1 FROM purchase p WHERE p.car_id = NEW.car_id
+       )
+    THEN
+        RAISE EXCEPTION 'car % cannot be made available before it has a purchase record',
+            NEW.car_id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_car_can_be_available ON car;
+CREATE TRIGGER trg_car_can_be_available
+    BEFORE INSERT OR UPDATE OF status ON car
+    FOR EACH ROW EXECUTE FUNCTION check_car_can_be_available();
+
+
+
+CREATE OR REPLACE FUNCTION fn_add_working_days(p_start DATE, p_days INT)
+RETURNS DATE LANGUAGE sql IMMUTABLE STRICT AS $$
+    SELECT CASE WHEN p_days = 0 THEN p_start ELSE (
+        SELECT d::date FROM generate_series(p_start + 1, p_start + (p_days * 2 + 7), interval '1 day') AS g(d)
+        WHERE EXTRACT(ISODOW FROM d) BETWEEN 1 AND 5
+        ORDER BY d OFFSET GREATEST(p_days - 1, 0) LIMIT 1
+    ) END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_payment_due_date(p_sale_date DATE)
+RETURNS DATE LANGUAGE sql IMMUTABLE STRICT AS $$
+    SELECT fn_add_working_days(p_sale_date, 7);
+$$;
+
+-- Validate current seller CNIC at purchase, not only at registration.
+CREATE OR REPLACE FUNCTION check_purchase_seller() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM seller WHERE seller_id = NEW.seller_id AND cnic_expiry >= CURRENT_DATE) THEN
+        RAISE EXCEPTION 'Seller does not exist or CNIC has expired';
+    END IF;
+    IF NEW.buying_price <= 0 THEN RAISE EXCEPTION 'Buying price must be positive'; END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS trg_purchase_seller ON purchase;
+CREATE TRIGGER trg_purchase_seller BEFORE INSERT ON purchase FOR EACH ROW EXECUTE FUNCTION check_purchase_seller();
