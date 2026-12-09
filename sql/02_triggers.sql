@@ -364,3 +364,28 @@ END;
 $$;
 DROP TRIGGER IF EXISTS trg_purchase_seller ON purchase;
 CREATE TRIGGER trg_purchase_seller BEFORE INSERT ON purchase FOR EACH ROW EXECUTE FUNCTION check_purchase_seller();
+
+
+-- ------------------------------------------------------------
+-- Rule 11: records of sold cars are kept after the sale.
+-- Cars and sales are never deleted; a deal that falls through
+-- is marked 'cancelled' instead (sp_cancel_reservation).
+-- To wipe the demo database, re-run 01_schema.sql: DROP TABLE
+-- does not fire row triggers.
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION prevent_history_delete() RETURNS trigger AS $$
+BEGIN
+    RAISE EXCEPTION '% records are kept permanently (rule 11) - they cannot be deleted',
+        TG_TABLE_NAME;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_keep_car_history ON car;
+CREATE TRIGGER trg_keep_car_history
+    BEFORE DELETE ON car
+    FOR EACH ROW EXECUTE FUNCTION prevent_history_delete();
+
+DROP TRIGGER IF EXISTS trg_keep_sale_history ON sale;
+CREATE TRIGGER trg_keep_sale_history
+    BEFORE DELETE ON sale
+    FOR EACH ROW EXECUTE FUNCTION prevent_history_delete();

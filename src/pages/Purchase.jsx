@@ -3,6 +3,7 @@
 import { api } from '../lib/api.js';
 import { useForm, useList } from '../lib/hooks.js';
 import { Field, Msg, PaymentFields } from '../components/ui.jsx';
+import Buyback from './Buyback.jsx';
 
 const EMPTY = {
   seller_id: '', model: '', registration: '', chassis_no: '', engine_no: '', colour: '',
@@ -16,6 +17,7 @@ export default function Purchase() {
   const s = useForm(EMPTY_SELLER);
 
   return (
+    <>
     <section className="two-col">
       <form onSubmit={f.submit((v) => api.post('/api/purchases', v), 'Purchase recorded - car is now in preparation')}>
         <h2>Record a purchase</h2>
@@ -57,5 +59,9 @@ export default function Purchase() {
         <Msg msg={s.msg} />
       </form>
     </section>
+    <section className="spaced">
+      <Buyback onDone={reloadSellers} />
+    </section>
+    </>
   );
 }

@@ -4,7 +4,7 @@ import { ah } from './ah.js';
 const r = Router();
 
 r.get('/', ah(async (req, res) => {
-  const { rows } = await pool.query(`SELECT s.sale_id, s.selling_price, s.sale_date, s.sale_status,
+  const { rows } = await pool.query(`SELECT s.sale_id, s.car_id, s.cust_id, car.status AS car_status, s.selling_price, s.sale_date, s.sale_status,
     s.payment_due_date, s.transfer_due_date, s.transfer_status,
     c.name AS customer, car.model, car.registration, e.name AS employee,
     fn_amount_paid(s.sale_id) AS paid,

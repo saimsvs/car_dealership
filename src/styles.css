@@ -41,3 +41,6 @@ tr.overdue td { background: var(--warn); }
 .msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
 .alert { background: var(--warn); border: 1px solid #f0d49a; border-radius: 8px; padding: 10px 12px; margin: 16px 0 0; font-size: 14px; }
 .panel { margin-top: 16px; border-color: var(--accent) !important; }
+.spaced { margin-top: 16px; }
+.hint { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 4px 0 12px; }

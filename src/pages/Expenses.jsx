@@ -10,7 +10,8 @@ export default function Expenses() {
   const [cars] = useList('/api/cars');
   const [rows, error, reload] = useList('/api/maintenance');
   const f = useForm(EMPTY);
-  const openCars = cars.filter((c) => c.status !== 'sold');
+  // sp_record_maintenance only accepts cars still being prepared
+  const openCars = cars.filter((c) => c.status === 'in preparation');
 
   return (
     <section>
@@ -19,7 +20,7 @@ export default function Expenses() {
         <div className="grid">
           <Field label="Car">
             <select value={f.values.car_id} onChange={f.set('car_id')} required>
-              <option value="">Choose car...</option>
+              <option value="">Choose car in preparation...</option>
               {openCars.map((c) => <option key={c.car_id} value={c.car_id}>{c.registration} - {c.model}</option>)}
             </select>
           </Field>

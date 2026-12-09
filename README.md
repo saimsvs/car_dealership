@@ -25,8 +25,11 @@ car_dealership/
 ├── sql/
 │   ├── 01_schema.sql     8 tables, 54 columns, 9 FKs
 │   ├── 02_triggers.sql   CNIC expiry, transfer due date, buy-back rules
-│   ├── 03_procedures.sql sp_record_purchase, fn_amount_paid, sp_complete_sale
-│   ├── 04_seed.sql       demo data (to write)
+│   ├── 03_procedures.sql purchase, reserve, complete, cancel, fn_amount_paid,
+│   │                     fn_total_car_cost
+│   ├── 03b_backend_completion.sql  payment deadline (rule 8), extend, maintenance,
+│   │                     mark available, transfer, buy-back; overrides some of 03
+│   ├── 04_seed.sql       demo data (run once on an empty database)
 │   └── 05_queries.sql    report queries kept for the report/demo
 ├── index.html            Vite entry page
 ├── vite.config.js        dev proxy: /api -> localhost:3000
@@ -52,12 +55,11 @@ car_dealership/
 | # | Screen | Doc use cases | Backed by |
 |---|---|---|---|
 | 1 | Cars | 5 (view available cars), mark available (rule 5) | `GET /api/cars`, `PATCH .../available` |
-| 2 | Purchase | 1 (record purchase) + add seller | `sp_record_purchase` |
-| 3 | Expenses | 2 (repair / paint / parts expenses) | `INSERT maintenance` |
+| 2 | Purchase | 1 (record purchase) + add seller, buy-back (rule 12) | `sp_record_purchase`, `sp_record_buyback` |
+| 3 | Expenses | 2 (repair / paint / parts expenses) | `sp_record_maintenance` |
 | 4 | Customers | 3 (register customer) | `INSERT customer` (CNIC trigger) |
-| 5 | Sales | 4 (sale), token/refund (rule 7), transfer (rule 9), overdue (5) | `sp_reserve_car`*, `sp_complete_sale`, `sp_cancel_reservation`*, `UPDATE sale` |
+| 5 | Sales | 4 (sale), token/refund (rule 7), transfer (rule 9), overdue (5) | `sp_reserve_car`, `sp_complete_sale`, `sp_cancel_reservation`, `sp_extend_payment_deadline`, `sp_record_ownership_transfer` |
 
-\* not written yet - the API answers 501 until the procedure exists.
 
 ## Setup (from scratch)
 
@@ -69,6 +71,8 @@ cp .env.example .env          # then paste the Neon connection strings
 psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/01_schema.sql      # WARNING: drops all data
 psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/02_triggers.sql
 psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/03_procedures.sql
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/03b_backend_completion.sql   # must run after 03
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/04_seed.sql                  # empty database only
 
 # run locally - two terminals
 npm run dev                   # API  -> http://localhost:3000

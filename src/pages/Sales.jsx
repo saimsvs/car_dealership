@@ -1,8 +1,9 @@
 // Use case 4 + rules 7, 8, 9 + use case 5's overdue lists.
-//   Reserve (token)  -> sp_reserve_car          (not written yet)
+//   Reserve (token)  -> sp_reserve_car
 //   Complete         -> sp_complete_sale
-//   Cancel (refund)  -> sp_cancel_reservation   (not written yet)
-//   Transfer done    -> UPDATE sale
+//   Cancel (refund)  -> sp_cancel_reservation
+//   Extend deadline  -> sp_extend_payment_deadline (rule 8, repeat customers)
+//   Transfer done    -> sp_record_ownership_transfer
 import { useState } from 'react';
 import { api, day, money } from '../lib/api.js';
 import { useForm, useList } from '../lib/hooks.js';
@@ -16,9 +17,11 @@ export default function Sales() {
   const [employees] = useList('/api/employees');
   const [sales, error, reloadSales] = useList('/api/sales');
   const [msg, setMsg] = useState(null);
-  const [paying, setPaying] = useState(null); // sale being completed
+  const [paying, setPaying] = useState(null);     // sale being completed
+  const [extending, setExtending] = useState(null); // sale getting more time
   const f = useForm(EMPTY);
   const pay = useForm({ payment_mode: 'cash', reference_no: '' });
+  const ext = useForm({ new_due_date: '', additional_token: '', payment_mode: 'cash', reference_no: '' });
 
   const refresh = () => { reloadSales(); reloadCars(); };
   const act = async (fn, text) => {
@@ -52,7 +55,7 @@ export default function Sales() {
             </select>
           </Field>
           <Field label="Agreed price (Rs)"><input type="number" min="1" value={f.values.selling_price} onChange={f.set('selling_price')} required /></Field>
-          <Field label="Token (Rs)"><input type="number" min="0" value={f.values.token_amount} onChange={f.set('token_amount')} required /></Field>
+          <Field label="Token (Rs)"><input type="number" min="1" value={f.values.token_amount} onChange={f.set('token_amount')} required /></Field>
           <PaymentFields values={f.values} set={f.set} />
         </div>
         <button type="submit">Reserve</button>
@@ -71,7 +74,7 @@ export default function Sales() {
       <ErrorLine error={error} />
       <table>
         <thead>
-          <tr><th>#</th><th>Car</th><th>Customer</th><th>Price</th><th>Paid</th><th>Status</th><th>Transfer</th><th></th></tr>
+          <tr><th>#</th><th>Car</th><th>Customer</th><th>Price</th><th>Paid</th><th>Status</th><th>Pay by</th><th>Transfer</th><th></th></tr>
         </thead>
         <tbody>
           {sales.map((s) => (
@@ -82,11 +85,13 @@ export default function Sales() {
               <td>{money(s.selling_price)}</td>
               <td>{money(s.paid)}</td>
               <td><Status value={s.sale_status} /></td>
+              <td>{s.sale_status === 'reserved' ? day(s.payment_due_date) : ''}</td>
               <td>{s.sale_status === 'completed' ? `${s.transfer_status} (due ${day(s.transfer_due_date)})` : ''}</td>
               <td className="actions">
                 {s.sale_status === 'reserved' && (
                   <>
-                    <button className="small" onClick={() => { setPaying(s); pay.setMsg(null); }}>Complete</button>
+                    <button className="small" onClick={() => { setExtending(null); setPaying(s); pay.setMsg(null); }}>Complete</button>
+                    <button className="small ghost" onClick={() => { setPaying(null); setExtending(s); ext.setMsg(null); }}>Extend</button>
                     <button className="small ghost" onClick={() => act(
                       () => api.post(`/api/sales/${s.sale_id}/cancel`, { payment_mode: 'cash' }),
                       `Sale ${s.sale_id} cancelled, token refunded`)}>Cancel</button>
@@ -100,9 +105,30 @@ export default function Sales() {
               </td>
             </tr>
           ))}
-          {sales.length === 0 && !error && <tr><td colSpan="8" className="empty">No sales yet</td></tr>}
+          {sales.length === 0 && !error && <tr><td colSpan="9" className="empty">No sales yet</td></tr>}
         </tbody>
       </table>
+
+      {extending && (
+        <form className="panel" onSubmit={ext.submit(async (v) => {
+          await api.post(`/api/sales/${extending.sale_id}/extend`, v);
+          setExtending(null); refresh();
+        }, 'Deadline extended')}>
+          <h3>Extend payment deadline - sale #{extending.sale_id}: {extending.registration}</h3>
+          <p className="hint">
+            Rule 8: repeat customers can get more time against a bigger token.
+            Current deadline {day(extending.payment_due_date)}, paid so far {money(extending.paid)}.
+          </p>
+          <div className="grid">
+            <Field label="New deadline"><input type="date" value={ext.values.new_due_date} onChange={ext.set('new_due_date')} required /></Field>
+            <Field label="Extra token (Rs)"><input type="number" min="1" value={ext.values.additional_token} onChange={ext.set('additional_token')} required /></Field>
+            <PaymentFields values={ext.values} set={ext.set} />
+          </div>
+          <button type="submit">Extend deadline</button>
+          <button type="button" className="ghost" onClick={() => setExtending(null)}>Close</button>
+          <Msg msg={ext.msg} />
+        </form>
+      )}
 
       {paying && (
         <form className="panel" onSubmit={pay.submit(async (v) => {
