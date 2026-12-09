@@ -30,25 +30,8 @@ CREATE TRIGGER trg_cnic_seller
     FOR EACH ROW EXECUTE FUNCTION check_cnic_expiry();
 
 
--- ------------------------------------------------------------
--- Rule 9 (+ rule 8): every sold car must be transferred within
--- 7 days, so transfer_due_date defaults to sale_date + 7.
--- Rule 8 lets repeat customers be given more time, so an
--- explicitly supplied due date is left untouched.
--- ------------------------------------------------------------
-CREATE OR REPLACE FUNCTION set_transfer_due() RETURNS trigger AS $$
-BEGIN
-    IF NEW.transfer_due_date IS NULL THEN
-        NEW.transfer_due_date := NEW.sale_date + 7;
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-DROP TRIGGER IF EXISTS trg_transfer_due ON sale;
-CREATE TRIGGER trg_transfer_due
-    BEFORE INSERT ON sale
-    FOR EACH ROW EXECUTE FUNCTION set_transfer_due();
+-- Rule 9: transfer_due_date (completion date + 7) is set by
+-- sp_complete_sale in 03b_backend_completion.sql.
 
 
 -- ------------------------------------------------------------
@@ -98,18 +81,6 @@ CREATE TRIGGER trg_buyback
     FOR EACH ROW EXECUTE FUNCTION check_buyback();
 
 
--- ------------------------------------------------------------
--- Rule 1/6 (optional, not stated in the doc's schema section):
--- a cheque or pay order is untraceable without its number.
--- Cash may or may not have a bank slip, so it stays optional.
--- ------------------------------------------------------------
-ALTER TABLE financial_transaction
-    DROP CONSTRAINT IF EXISTS ref_required_for_instrument;
-
-ALTER TABLE financial_transaction
-    ADD CONSTRAINT ref_required_for_instrument
-    CHECK (payment_mode = 'cash' OR reference_no IS NOT NULL);
-
 
 -- Additional business-rule triggers
 CREATE OR REPLACE FUNCTION validate_transfer_status()
@@ -139,10 +110,11 @@ EXECUTE FUNCTION validate_transfer_status();
 -- 2. Validate financial transactions
 -- =========================================================
 -- Rules enforced:
+--   * Amount must be positive; cheque / pay order needs a reference no.
 --   * Purchase payments cannot exceed the purchase price.
 --   * Repair payments cannot exceed the maintenance cost.
 --   * A token can only be received for a reserved sale.
---   * Total tokens cannot exceed the selling price.
+--   * Tokens plus payments must stay below the selling price while reserved.
 --   * A sale payment can only be recorded for a reserved sale.
 --   * A sale payment cannot exceed the outstanding balance.
 --   * A token refund can only be recorded after cancellation.
@@ -172,6 +144,9 @@ DECLARE
 BEGIN
     IF NEW.amount <= 0 THEN
         RAISE EXCEPTION 'Transaction amount must be positive';
+    END IF;
+    IF NEW.payment_mode <> 'cash' AND NULLIF(BTRIM(NEW.reference_no), '') IS NULL THEN
+        RAISE EXCEPTION 'Payment reference required';
     END IF;
     -- Purchase payment validation
     IF NEW.txn_type = 'purchase payment' THEN
@@ -244,8 +219,8 @@ BEGIN
                 RAISE EXCEPTION 'A token can only be received for a reserved sale.';
             END IF;
 
-            IF v_token_total + NEW.amount > v_sale_price THEN
-                RAISE EXCEPTION 'Total token amount cannot exceed the selling price.';
+            IF v_sale_paid + NEW.amount >= v_sale_price THEN
+                RAISE EXCEPTION 'Total payments including token must remain below the selling price.';
             END IF;
         ELSIF NEW.txn_type = 'sale payment' THEN
             IF v_sale_status <> 'reserved' THEN
@@ -312,29 +287,6 @@ BEFORE DELETE ON financial_transaction
 FOR EACH ROW
 EXECUTE FUNCTION prevent_financial_transaction_change();
 
-
-
-CREATE OR REPLACE FUNCTION check_car_can_be_available()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    IF NEW.status = 'available'
-       AND NOT EXISTS (
-           SELECT 1 FROM purchase p WHERE p.car_id = NEW.car_id
-       )
-    THEN
-        RAISE EXCEPTION 'car % cannot be made available before it has a purchase record',
-            NEW.car_id;
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_car_can_be_available ON car;
-CREATE TRIGGER trg_car_can_be_available
-    BEFORE INSERT OR UPDATE OF status ON car
-    FOR EACH ROW EXECUTE FUNCTION check_car_can_be_available();
 
 
 
