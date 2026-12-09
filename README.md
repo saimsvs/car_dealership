@@ -30,7 +30,7 @@ car_dealership/
 │   ├── 03b_backend_completion.sql  payment deadline (rule 8), extend, maintenance,
 │   │                     mark available, transfer, buy-back; overrides some of 03
 │   ├── 04_seed.sql       demo data (run once on an empty database)
-│   └── 05_views.sql      v_car_inventory (car cost), v_sale_summary (paid, overdue)
+│   └── 05_views.sql      v_sale_summary (sale with names, amount paid, overdue flags)
 ├── index.html            Vite entry page
 ├── vite.config.js        dev proxy: /api -> localhost:3000
 ├── src/                  React app (Vite)
