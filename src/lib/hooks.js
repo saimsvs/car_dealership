@@ -27,5 +27,5 @@ export function useForm(initial) {
       setMsg({ ok: false, text: err.message });
     }
   };
-  return { values, set, submit, msg, setMsg };
+  return { values, set, submit, msg, setMsg, setValues };
 }

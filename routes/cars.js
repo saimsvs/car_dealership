@@ -4,8 +4,7 @@ import { ah } from './ah.js';
 const r = Router();
 
 r.get('/', ah(async (req, res) => {
-  const { rows } = await pool.query(`SELECT car_id, model, registration, chassis_no, engine_no, colour, status,
-    fn_total_car_cost(car_id) AS total_cost FROM car
+  const { rows } = await pool.query(`SELECT * FROM v_car_inventory
     WHERE $1::varchar IS NULL OR status = $1 ORDER BY car_id DESC`, [req.query.status || null]);
   res.json(rows);
 }));

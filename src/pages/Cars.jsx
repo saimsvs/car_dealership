@@ -1,6 +1,8 @@
 // Use case 5 (view available cars) + mark a prepared car available (rule 5).
+// Reads the v_car_inventory view, which adds buying price, expenses and
+// total cost (rule 3) to each car.
 import { useState } from 'react';
-import { api } from '../lib/api.js';
+import { api, money } from '../lib/api.js';
 import { useList } from '../lib/hooks.js';
 import { ErrorLine, Msg, Status } from '../components/ui.jsx';
 
@@ -35,19 +37,19 @@ export default function Cars() {
       <ErrorLine error={error} />
       <table>
         <thead>
-          <tr><th>#</th><th>Model</th><th>Registration</th><th>Colour</th><th>Chassis</th><th>Status</th><th></th></tr>
+          <tr><th>#</th><th>Model</th><th>Registration</th><th>Colour</th><th>Chassis</th><th>Bought for</th><th>Expenses</th><th>Total cost</th><th>Status</th><th></th></tr>
         </thead>
         <tbody>
           {cars.map((c) => (
             <tr key={c.car_id}>
               <td>{c.car_id}</td><td>{c.model}</td><td>{c.registration}</td><td>{c.colour}</td>
-              <td>{c.chassis_no}</td><td><Status value={c.status} /></td>
+              <td>{c.chassis_no}</td><td>{money(c.buying_price)}</td><td>{money(c.expenses)}</td><td>{money(c.total_cost)}</td><td><Status value={c.status} /></td>
               <td>{c.status === 'in preparation' && (
                 <button className="small" onClick={() => markAvailable(c.car_id)}>Mark available</button>
               )}</td>
             </tr>
           ))}
-          {cars.length === 0 && !error && <tr><td colSpan="7" className="empty">No cars</td></tr>}
+          {cars.length === 0 && !error && <tr><td colSpan="10" className="empty">No cars</td></tr>}
         </tbody>
       </table>
     </section>

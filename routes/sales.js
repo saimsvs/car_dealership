@@ -4,15 +4,7 @@ import { ah } from './ah.js';
 const r = Router();
 
 r.get('/', ah(async (req, res) => {
-  const { rows } = await pool.query(`SELECT s.sale_id, s.car_id, s.cust_id, car.status AS car_status, s.selling_price, s.sale_date, s.sale_status,
-    s.payment_due_date, s.transfer_due_date, s.transfer_status,
-    c.name AS customer, car.model, car.registration, e.name AS employee,
-    fn_amount_paid(s.sale_id) AS paid,
-    (s.sale_status = 'reserved' AND s.payment_due_date < CURRENT_DATE) AS payment_overdue,
-    (s.sale_status = 'completed' AND s.transfer_status <> 'completed' AND s.transfer_due_date < CURRENT_DATE) AS transfer_overdue
-    FROM sale s JOIN customer c ON c.customer_id = s.cust_id
-    JOIN car ON car.car_id = s.car_id JOIN employee e ON e.emp_id = s.emp_id
-    ORDER BY s.sale_id DESC`);
+  const { rows } = await pool.query(`SELECT * FROM v_sale_summary ORDER BY sale_id DESC`);
   res.json(rows);
 }));
 
