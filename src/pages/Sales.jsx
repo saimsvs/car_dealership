@@ -4,7 +4,7 @@
 //   Cancel (refund)  -> sp_cancel_reservation
 //   Extend deadline  -> sp_extend_payment_deadline (rule 8, repeat customers)
 //   Transfer done    -> sp_record_ownership_transfer
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, day, money } from '../lib/api.js';
 import { useForm, useList } from '../lib/hooks.js';
 import { AlertIcon, EmptyRow, ErrorLine, Field, Msg, PaymentFields, Status } from '../components/ui.jsx';
@@ -19,6 +19,19 @@ export default function Sales() {
   const [msg, setMsg] = useState(null);
   const [paying, setPaying] = useState(null);     // sale being completed
   const [extending, setExtending] = useState(null); // sale getting more time
+  const panelRef = useRef(null);  // Complete / Extend panel (opens below the table)
+  const listRef = useRef(null);   // sales table, where the result message shows
+
+  // The panel opens under a long table, so bring it into view.
+  useEffect(() => {
+    if (paying || extending) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [paying, extending]);
+
+  // After a panel action succeeds the panel closes, so show the result above the table.
+  const done = (text) => {
+    setMsg({ ok: true, text });
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const f = useForm(EMPTY);
   const pay = useForm({ payment_mode: 'cash', reference_no: '' });
   const ext = useForm({ new_due_date: '', additional_token: '', payment_mode: 'cash', reference_no: '' });
@@ -88,7 +101,7 @@ export default function Sales() {
         </div>
       )}
 
-      <section className="card">
+      <section className="card" ref={listRef}>
         <div className="card-body">
           <div className="section-head">
             <div>
@@ -193,10 +206,11 @@ export default function Sales() {
       </section>
 
       {extending && (
-        <form className="panel" onSubmit={ext.submit(async (v) => {
+        <form className="panel" ref={panelRef} onSubmit={ext.submit(async (v) => {
           await api.post(`/api/sales/${extending.sale_id}/extend`, v);
           setExtending(null);
           refresh();
+          done(`Sale #${extending.sale_id}: deadline extended to ${v.new_due_date}.`);
         }, 'Deadline extended successfully.')}>
           <div className="panel-head">
             <div>
@@ -228,10 +242,12 @@ export default function Sales() {
       {paying && (
         <form
           className="panel"
+          ref={panelRef}
           onSubmit={pay.submit(async (v) => {
             await api.post(`/api/sales/${paying.sale_id}/complete`, { ...v, amount: paying.selling_price - paying.paid });
             setPaying(null);
             refresh();
+            done(`Sale #${paying.sale_id} completed - car sold, ownership transfer due in 7 days.`);
           }, 'Sale completed successfully.')}
         >
           <div className="panel-head">

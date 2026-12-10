@@ -30,6 +30,7 @@ car_dealership/
 │   ├── 03b_backend_completion.sql  payment deadline (rule 8), extend, maintenance,
 │   │                     mark available, transfer, buy-back; overrides some of 03
 │   ├── 04_seed.sql       demo data (run once on an empty database)
+│   ├── 04b_more_seed.sql more demo data (run once, after 04)
 │   └── 05_views.sql      v_sale_summary (sale with names, amount paid, overdue flags)
 ├── index.html            Vite entry page
 ├── vite.config.js        dev proxy: /api -> localhost:3000
@@ -73,6 +74,7 @@ psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/02_triggers.sql
 psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/03_procedures.sql
 psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/03b_backend_completion.sql   # must run after 03
 psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/04_seed.sql                  # empty database only
+psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/04b_more_seed.sql            # after 04, once
 psql "$DIRECT_URL" -v ON_ERROR_STOP=1 -f sql/05_views.sql                 # safe to re-run
 
 # run locally - two terminals
