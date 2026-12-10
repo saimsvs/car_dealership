@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 
-// Load a list from the API; returns [rows, error, reload].
+// Load a list from the API; returns [rows, error, reload, loading].
 export function useList(url) {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const reload = useCallback(() => {
-    api.get(url).then((r) => { setRows(r); setError(''); }).catch((e) => setError(e.message));
+    setLoading(true);
+    api.get(url)
+      .then((r) => { setRows(r); setError(''); })
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
   }, [url]);
   useEffect(reload, [reload]);
-  return [rows, error, reload];
+  return [rows, error, reload, loading];
 }
 
 // Form state + submit with a status message.

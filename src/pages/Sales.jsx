@@ -1,4 +1,4 @@
-// Use case 4 + rules 7, 8, 9 + use case 5's overdue lists.
+﻿// Use case 4 + rules 7, 8, 9 + use case 5's overdue lists.
 //   Reserve (token)  -> sp_reserve_car
 //   Complete         -> sp_complete_sale
 //   Cancel (refund)  -> sp_cancel_reservation
@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { api, day, money } from '../lib/api.js';
 import { useForm, useList } from '../lib/hooks.js';
-import { ErrorLine, Field, Msg, PaymentFields, Status } from '../components/ui.jsx';
+import { AlertIcon, EmptyRow, ErrorLine, Field, Msg, PaymentFields, Status } from '../components/ui.jsx';
 
 const EMPTY = { car_id: '', cust_id: '', emp_id: '', selling_price: '', token_amount: '', payment_mode: 'cash', reference_no: '' };
 
@@ -15,7 +15,7 @@ export default function Sales() {
   const [cars, , reloadCars] = useList('/api/cars?status=available');
   const [customers] = useList('/api/customers');
   const [employees] = useList('/api/employees');
-  const [sales, error, reloadSales] = useList('/api/sales');
+  const [sales, error, reloadSales, loading] = useList('/api/sales');
   const [msg, setMsg] = useState(null);
   const [paying, setPaying] = useState(null);     // sale being completed
   const [extending, setExtending] = useState(null); // sale getting more time
@@ -32,117 +32,229 @@ export default function Sales() {
   const overdue = sales.filter((s) => s.payment_overdue || s.transfer_overdue);
 
   return (
-    <section>
-      <form onSubmit={f.submit(async (v) => { await api.post('/api/sales', v); refresh(); }, 'Car reserved')}>
-        <h2>Reserve a car (token)</h2>
+    <div className="stack">
+      <form className="form-card" onSubmit={f.submit(async (v) => { await api.post('/api/sales', v); refresh(); }, 'Car reserved successfully.')}>
+        <div className="section-head">
+          <div>
+            <h3>Reserve a car</h3>
+            <p>Record a token payment to reserve an available car for a customer.</p>
+          </div>
+        </div>
+
         <div className="grid">
           <Field label="Car">
             <select value={f.values.car_id} onChange={f.set('car_id')} required>
-              <option value="">Choose available car...</option>
-              {cars.map((c) => <option key={c.car_id} value={c.car_id}>{c.registration} - {c.model}</option>)}
+              <option value="">Select an available car...</option>
+              {cars.map((c) => <option key={c.car_id} value={c.car_id}>{c.registration} — {c.model}</option>)}
             </select>
           </Field>
           <Field label="Customer">
             <select value={f.values.cust_id} onChange={f.set('cust_id')} required>
-              <option value="">Choose customer...</option>
+              <option value="">Select a customer...</option>
               {customers.map((c) => <option key={c.customer_id} value={c.customer_id}>{c.name}</option>)}
             </select>
           </Field>
           <Field label="Salesperson">
             <select value={f.values.emp_id} onChange={f.set('emp_id')} required>
-              <option value="">Choose employee...</option>
+              <option value="">Select an employee...</option>
               {employees.map((e) => <option key={e.emp_id} value={e.emp_id}>{e.name}</option>)}
             </select>
           </Field>
-          <Field label="Agreed price (Rs)"><input type="number" min="1" value={f.values.selling_price} onChange={f.set('selling_price')} required /></Field>
-          <Field label="Token (Rs)"><input type="number" min="1" value={f.values.token_amount} onChange={f.set('token_amount')} required /></Field>
+          <Field label="Agreed price (Rs)">
+            <input type="number" min="1" value={f.values.selling_price} onChange={f.set('selling_price')} placeholder="0" required />
+          </Field>
+          <Field label="Token amount (Rs)">
+            <input type="number" min="1" value={f.values.token_amount} onChange={f.set('token_amount')} placeholder="0" required />
+          </Field>
           <PaymentFields values={f.values} set={f.set} />
         </div>
-        <button type="submit">Reserve</button>
+
+        <div className="btn-row">
+          <button type="submit" className="btn">Reserve car</button>
+        </div>
         <Msg msg={f.msg} />
       </form>
 
       {overdue.length > 0 && (
-        <div className="alert">
-          <strong>Overdue:</strong>{' '}
-          {overdue.map((s) => `#${s.sale_id} ${s.registration} (${s.payment_overdue ? 'payment' : 'transfer'})`).join(', ')}
+        <div className="alert" role="status">
+          <AlertIcon />
+          <div className="alert-body">
+            <div className="alert-title">Attention needed</div>
+            <div>
+              {overdue.length} {overdue.length === 1 ? 'sale needs' : 'sales need'} follow-up:{' '}
+              {overdue.map((s) => `#${s.sale_id} ${s.registration} (${s.payment_overdue ? 'payment overdue' : 'transfer overdue'})`).join(', ')}.
+            </div>
+          </div>
         </div>
       )}
 
-      <h3>Sales</h3>
-      <Msg msg={msg} />
-      <ErrorLine error={error} />
-      <table>
-        <thead>
-          <tr><th>#</th><th>Car</th><th>Customer</th><th>Price</th><th>Paid</th><th>Status</th><th>Pay by</th><th>Transfer</th><th></th></tr>
-        </thead>
-        <tbody>
-          {sales.map((s) => (
-            <tr key={s.sale_id} className={s.payment_overdue || s.transfer_overdue ? 'overdue' : ''}>
-              <td>{s.sale_id}</td>
-              <td>{s.registration} - {s.model}</td>
-              <td>{s.customer}</td>
-              <td>{money(s.selling_price)}</td>
-              <td>{money(s.paid)}</td>
-              <td><Status value={s.sale_status} /></td>
-              <td>{s.sale_status === 'reserved' ? day(s.payment_due_date) : ''}</td>
-              <td>{s.sale_status === 'completed' ? `${s.transfer_status} (due ${day(s.transfer_due_date)})` : ''}</td>
-              <td className="actions">
-                {s.sale_status === 'reserved' && (
-                  <>
-                    <button className="small" onClick={() => { setExtending(null); setPaying(s); pay.setMsg(null); }}>Complete</button>
-                    <button className="small ghost" onClick={() => { setPaying(null); setExtending(s); ext.setMsg(null); }}>Extend</button>
-                    <button className="small ghost" onClick={() => act(
-                      () => api.post(`/api/sales/${s.sale_id}/cancel`, { payment_mode: 'cash' }),
-                      `Sale ${s.sale_id} cancelled, token refunded`)}>Cancel</button>
-                  </>
+      <section className="card">
+        <div className="card-body">
+          <div className="section-head">
+            <div>
+              <h3>Sales records</h3>
+              <p>Manage reservations, complete payments, and confirm ownership transfers.</p>
+            </div>
+            <span className="count-pill">{loading ? 'Loading…' : `${sales.length} ${sales.length === 1 ? 'record' : 'records'}`}</span>
+          </div>
+
+          <Msg msg={msg} />
+          <ErrorLine error={error} />
+
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Car</th>
+                  <th>Customer</th>
+                  <th>Price</th>
+                  <th>Paid</th>
+                  <th>Status</th>
+                  <th>Pay by</th>
+                  <th>Transfer</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sales.map((s) => (
+                  <tr key={s.sale_id} className={s.payment_overdue || s.transfer_overdue ? 'overdue' : ''}>
+                    <td className="row-muted mono">#{s.sale_id}</td>
+                    <td>
+                      <strong>{s.registration}</strong>
+                      <div className="row-muted" style={{ fontSize: 12, marginTop: 2 }}>{s.model}</div>
+                    </td>
+                    <td>{s.customer}</td>
+                    <td className="mono">{money(s.selling_price)}</td>
+                    <td className="mono">{money(s.paid)}</td>
+                    <td><Status value={s.sale_status} /></td>
+                    <td className="mono">{s.sale_status === 'reserved' ? day(s.payment_due_date) : <span className="row-muted">—</span>}</td>
+                    <td>
+                      {s.sale_status === 'completed' ? (
+                        <div>
+                          <Status value={s.transfer_status || 'pending'} />
+                          <div className="row-muted" style={{ fontSize: 12, marginTop: 6 }}>Due {day(s.transfer_due_date)}</div>
+                        </div>
+                      ) : (
+                        <span className="row-muted">—</span>
+                      )}
+                    </td>
+                    <td className="actions">
+                      <div className="actions-inner">
+                        {s.sale_status === 'reserved' && (
+                          <>
+                            <button className="btn btn-secondary btn-sm" type="button" onClick={() => { setExtending(null); setPaying(s); pay.setMsg(null); }}>
+                              Complete
+                            </button>
+                            <button className="btn btn-ghost btn-sm" type="button" onClick={() => { setPaying(null); setExtending(s); ext.setMsg(null); }}>
+                              Extend
+                            </button>
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              type="button"
+                              onClick={() => act(
+                                () => api.post(`/api/sales/${s.sale_id}/cancel`, { payment_mode: 'cash' }),
+                                `Sale #${s.sale_id} cancelled and token refunded.`
+                              )}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        )}
+                        {s.sale_status === 'completed' && s.transfer_status !== 'completed' && (
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            type="button"
+                            onClick={() => act(
+                              () => api.patch(`/api/sales/${s.sale_id}/transfer`),
+                              `Sale #${s.sale_id} marked as transferred.`
+                            )}
+                          >
+                            Mark transferred
+                          </button>
+                        )}
+                        {!(s.sale_status === 'reserved' || (s.sale_status === 'completed' && s.transfer_status !== 'completed')) && (
+                          <span className="row-muted">—</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {loading && sales.length === 0 && !error && (
+                  <tr><td colSpan={9} className="empty">Loading sales...</td></tr>
                 )}
-                {s.sale_status === 'completed' && s.transfer_status !== 'completed' && (
-                  <button className="small" onClick={() => act(
-                    () => api.patch(`/api/sales/${s.sale_id}/transfer`),
-                    `Sale ${s.sale_id} transferred`)}>Transfer done</button>
+                {!loading && sales.length === 0 && !error && (
+                  <EmptyRow colSpan={9} title="No sales yet" text="Reserve an available car to create the first sales record." />
                 )}
-              </td>
-            </tr>
-          ))}
-          {sales.length === 0 && !error && <tr><td colSpan="9" className="empty">No sales yet</td></tr>}
-        </tbody>
-      </table>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
       {extending && (
         <form className="panel" onSubmit={ext.submit(async (v) => {
           await api.post(`/api/sales/${extending.sale_id}/extend`, v);
-          setExtending(null); refresh();
-        }, 'Deadline extended')}>
-          <h3>Extend payment deadline - sale #{extending.sale_id}: {extending.registration}</h3>
-          <p className="hint">
-            Rule 8: repeat customers can get more time against a bigger token.
-            Current deadline {day(extending.payment_due_date)}, paid so far {money(extending.paid)}.
-          </p>
+          setExtending(null);
+          refresh();
+        }, 'Deadline extended successfully.')}>
+          <div className="panel-head">
+            <div>
+              <h3>Extend payment deadline — sale #{extending.sale_id}</h3>
+              <p className="panel-meta">
+                {extending.registration} — {extending.model} &middot; Current deadline <strong>{day(extending.payment_due_date)}</strong> &middot; Paid so far <strong>{money(extending.paid)}</strong>
+              </p>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setExtending(null)}>Close</button>
+          </div>
+          <p className="hint">Rule 8: repeat customers can get more time against a bigger token.</p>
           <div className="grid">
-            <Field label="New deadline"><input type="date" value={ext.values.new_due_date} onChange={ext.set('new_due_date')} required /></Field>
-            <Field label="Extra token (Rs)"><input type="number" min="1" value={ext.values.additional_token} onChange={ext.set('additional_token')} required /></Field>
+            <Field label="New deadline">
+              <input type="date" value={ext.values.new_due_date} onChange={ext.set('new_due_date')} required />
+            </Field>
+            <Field label="Extra token (Rs)">
+              <input type="number" min="1" value={ext.values.additional_token} onChange={ext.set('additional_token')} placeholder="0" required />
+            </Field>
             <PaymentFields values={ext.values} set={ext.set} />
           </div>
-          <button type="submit">Extend deadline</button>
-          <button type="button" className="ghost" onClick={() => setExtending(null)}>Close</button>
+          <div className="btn-row">
+            <button type="submit" className="btn">Extend deadline</button>
+            <button type="button" className="btn btn-secondary" onClick={() => setExtending(null)}>Cancel</button>
+          </div>
           <Msg msg={ext.msg} />
         </form>
       )}
 
       {paying && (
-        <form className="panel" onSubmit={pay.submit(async (v) => {
-          await api.post(`/api/sales/${paying.sale_id}/complete`, { ...v, amount: paying.selling_price - paying.paid });
-          setPaying(null); refresh();
-        }, 'Sale completed')}>
-          <h3>Complete sale #{paying.sale_id}: {paying.registration}</h3>
-          <p>Remaining to pay: <strong>{money(paying.selling_price - paying.paid)}</strong></p>
-          <div className="grid"><PaymentFields values={pay.values} set={pay.set} /></div>
-          <button type="submit">Record final payment</button>
-          <button type="button" className="ghost" onClick={() => setPaying(null)}>Close</button>
+        <form
+          className="panel"
+          onSubmit={pay.submit(async (v) => {
+            await api.post(`/api/sales/${paying.sale_id}/complete`, { ...v, amount: paying.selling_price - paying.paid });
+            setPaying(null);
+            refresh();
+          }, 'Sale completed successfully.')}
+        >
+          <div className="panel-head">
+            <div>
+              <h3>Complete sale #{paying.sale_id}</h3>
+              <p className="panel-meta">
+                {paying.registration} — {paying.model} &middot; Remaining balance <strong>{money(paying.selling_price - paying.paid)}</strong>
+              </p>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPaying(null)}>Close</button>
+          </div>
+
+          <div className="grid">
+            <PaymentFields values={pay.values} set={pay.set} />
+          </div>
+
+          <div className="btn-row">
+            <button type="submit" className="btn">Record final payment</button>
+            <button type="button" className="btn btn-secondary" onClick={() => setPaying(null)}>Cancel</button>
+          </div>
           <Msg msg={pay.msg} />
         </form>
       )}
-    </section>
+    </div>
   );
 }
