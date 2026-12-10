@@ -1,11 +1,4 @@
-// Rule 12 / implied use case "record a buy-back".
-// The showroom buys back a car it sold, from the same customer,
-// within 2 months, if staff confirm it is not accident-damaged.
-//
-// sp_record_buyback needs a seller row with the customer's CNIC
-// (Customer and Seller are separate tables - doc section 4.3), so
-// if none exists yet this form creates it from the customer record.
-import { api, day, money } from '../lib/api.js';
+﻿import { api, day, money } from '../lib/api.js';
 import { useForm, useList } from '../lib/hooks.js';
 import { Field, Msg, PaymentFields } from '../components/ui.jsx';
 
@@ -59,13 +52,17 @@ export default function Buyback({ onDone }) {
   };
 
   return (
-    <form onSubmit={f.submit(submit, 'Buy-back recorded - car is back in preparation')}>
-      <h2>Record a buy-back</h2>
-      <p className="hint">Only cars sold in the last 2 months, bought back from the same customer (rule 12).</p>
+    <form onSubmit={f.submit(submit, 'Buy-back recorded — car is back in preparation.')}>
+      <div className="section-head">
+        <div>
+          <h3>Record a buy-back</h3>
+          <p>Only cars sold in the last 2 months, bought back from the same customer (rule 12).</p>
+        </div>
+      </div>
       <div className="grid">
         <Field label="Car sold earlier">
           <select value={f.values.sale_id} onChange={f.set('sale_id')} required>
-            <option value="">{eligible.length ? 'Choose sold car...' : 'No car eligible for buy-back'}</option>
+            <option value="">{eligible.length ? 'Select a sold car...' : 'No car eligible for buy-back'}</option>
             {eligible.map((s) => (
               <option key={s.sale_id} value={s.sale_id}>
                 {s.registration} - {s.model} (sold to {s.customer} on {day(s.sale_date)})
@@ -78,7 +75,7 @@ export default function Buyback({ onDone }) {
         </Field>
         <PaymentFields values={f.values} set={f.set} />
       </div>
-      {chosen && <p className="hint">Sold for {money(chosen.selling_price)} to {chosen.customer}.</p>}
+      {chosen && <p className="hint">Originally sold for {money(chosen.selling_price)} to {chosen.customer}.</p>}
       <label className="check">
         <input
           type="checkbox"
@@ -86,9 +83,11 @@ export default function Buyback({ onDone }) {
           onChange={(e) => f.set('condition_acceptable')({ target: { value: e.target.checked } })}
           required
         />
-        Car has not been in an accident or badly damaged
+        <span>Car has not been in an accident or badly damaged</span>
       </label>
-      <button type="submit">Record buy-back</button>
+      <div className="btn-row">
+        <button type="submit" className="btn">Record buy-back</button>
+      </div>
       <Msg msg={f.msg} />
     </form>
   );

@@ -1,16 +1,12 @@
-// Use case 3: register a customer, plus edit and delete (full CRUD).
-// An expired CNIC is refused by the trg_cnic_customer trigger (on
-// insert and update), and its message is shown here. A customer with
-// sales can't be deleted: the sale foreign key refuses it.
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { api, day } from '../lib/api.js';
 import { useForm, useList } from '../lib/hooks.js';
-import { ErrorLine, Field, Msg } from '../components/ui.jsx';
+import { EmptyRow, ErrorLine, Field, Msg } from '../components/ui.jsx';
 
 const EMPTY = { name: '', cnic: '', cnic_expiry: '', address: '', business_address: '' };
 
 export default function Customers() {
-  const [rows, error, reload] = useList('/api/customers');
+  const [rows, error, reload, loading] = useList('/api/customers');
   const f = useForm(EMPTY);
   const [editId, setEditId] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -38,7 +34,7 @@ export default function Customers() {
     try {
       await api.del(`/api/customers/${c.customer_id}`);
       if (editId === c.customer_id) cancelEdit();
-      setMsg({ ok: true, text: `Customer ${c.name} deleted` });
+      setMsg({ ok: true, text: `Customer ${c.name} deleted.` });
       reload();
     } catch (e) {
       setMsg({ ok: false, text: e.message });
@@ -46,39 +42,91 @@ export default function Customers() {
   };
 
   return (
-    <section>
-      <form onSubmit={f.submit(save, editId ? 'Customer updated' : 'Customer registered')}>
-        <h2>{editId ? `Edit customer #${editId}` : 'Register a customer'}</h2>
-        <div className="grid">
-          <Field label="Name"><input value={f.values.name} onChange={f.set('name')} required /></Field>
-          <Field label="CNIC"><input value={f.values.cnic} onChange={f.set('cnic')} placeholder="42101-1234567-1" required /></Field>
-          <Field label="CNIC expiry"><input type="date" value={f.values.cnic_expiry} onChange={f.set('cnic_expiry')} required /></Field>
-          <Field label="Address"><input value={f.values.address} onChange={f.set('address')} required /></Field>
-          <Field label="Business address"><input value={f.values.business_address} onChange={f.set('business_address')} /></Field>
+    <div className="stack">
+      <form className="form-card" onSubmit={f.submit(save, editId ? 'Customer updated successfully.' : 'Customer registered successfully.')}>
+        <div className="section-head">
+          <div>
+            <h3>{editId ? `Edit customer #${editId}` : 'Register a customer'}</h3>
+            <p>{editId ? 'Update the customer details, then save your changes.' : 'Add a customer record before reserving or completing a sale. CNIC expiry is validated automatically.'}</p>
+          </div>
         </div>
-        <button type="submit">{editId ? 'Save changes' : 'Register'}</button>
-        {editId && <button type="button" className="ghost" onClick={cancelEdit}>Cancel</button>}
+
+        <div className="grid">
+          <Field label="Name">
+            <input value={f.values.name} onChange={f.set('name')} placeholder="Full name" required />
+          </Field>
+          <Field label="CNIC">
+            <input value={f.values.cnic} onChange={f.set('cnic')} placeholder="42101-1234567-1" required />
+          </Field>
+          <Field label="CNIC expiry">
+            <input type="date" value={f.values.cnic_expiry} onChange={f.set('cnic_expiry')} required />
+          </Field>
+          <Field label="Address">
+            <input value={f.values.address} onChange={f.set('address')} placeholder="Street, city" required />
+          </Field>
+          <Field label="Business address (optional)">
+            <input value={f.values.business_address} onChange={f.set('business_address')} placeholder="Optional" />
+          </Field>
+        </div>
+
+        <div className="btn-row">
+          <button type="submit" className="btn">{editId ? 'Save changes' : 'Register customer'}</button>
+          {editId && <button type="button" className="btn btn-ghost" onClick={cancelEdit}>Cancel</button>}
+        </div>
         <Msg msg={f.msg} />
       </form>
 
-      <h3>Customers</h3>
-      <Msg msg={msg} />
-      <ErrorLine error={error} />
-      <table>
-        <thead><tr><th>#</th><th>Name</th><th>CNIC</th><th>CNIC expiry</th><th>Address</th><th></th></tr></thead>
-        <tbody>
-          {rows.map((c) => (
-            <tr key={c.customer_id}>
-              <td>{c.customer_id}</td><td>{c.name}</td><td>{c.cnic}</td><td>{day(c.cnic_expiry)}</td><td>{c.address}</td>
-              <td className="actions">
-                <button className="small" onClick={() => startEdit(c)}>Edit</button>
-                <button className="small danger" onClick={() => remove(c)}>Delete</button>
-              </td>
-            </tr>
-          ))}
-          {rows.length === 0 && !error && <tr><td colSpan="6" className="empty">No customers yet</td></tr>}
-        </tbody>
-      </table>
-    </section>
+      <section className="card">
+        <div className="card-body">
+          <div className="section-head">
+            <div>
+              <h3>Customer directory</h3>
+              <p>Registered customers available for sales and reservations.</p>
+            </div>
+            <span className="count-pill">{loading ? 'Loading…' : `${rows.length} ${rows.length === 1 ? 'customer' : 'customers'}`}</span>
+          </div>
+
+          <Msg msg={msg} />
+          <ErrorLine error={error} />
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Name</th>
+                  <th>CNIC</th>
+                  <th>CNIC expiry</th>
+                  <th>Address</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((c) => (
+                  <tr key={c.customer_id}>
+                    <td className="row-muted mono">#{c.customer_id}</td>
+                    <td><strong>{c.name}</strong></td>
+                    <td className="mono">{c.cnic}</td>
+                    <td className="mono">{day(c.cnic_expiry)}</td>
+                    <td>{c.address}</td>
+                    <td className="actions">
+                      <div className="actions-inner">
+                        <button className="btn btn-secondary btn-sm" type="button" onClick={() => startEdit(c)}>Edit</button>
+                        <button className="btn btn-danger btn-sm" type="button" onClick={() => remove(c)}>Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {loading && rows.length === 0 && !error && (
+                  <tr><td colSpan={6} className="empty">Loading customers...</td></tr>
+                )}
+                {!loading && rows.length === 0 && !error && (
+                  <EmptyRow colSpan={6} title="No customers yet" text="Register a customer to get started." />
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }

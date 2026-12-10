@@ -1,10 +1,7 @@
-// Use case 1 (rule 1): record a car purchase - seller, car, price, payment.
-// Calls sp_record_purchase. Sellers can be added, edited and deleted
-// on the same screen (delete only works for a seller with no purchases).
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { api, day } from '../lib/api.js';
 import { useForm, useList } from '../lib/hooks.js';
-import { ErrorLine, Field, Msg, PaymentFields } from '../components/ui.jsx';
+import { EmptyRow, ErrorLine, Field, Msg, PaymentFields } from '../components/ui.jsx';
 import Buyback from './Buyback.jsx';
 
 const EMPTY = {
@@ -43,7 +40,7 @@ export default function Purchase() {
     try {
       await api.del(`/api/sellers/${x.seller_id}`);
       if (editId === x.seller_id) cancelEdit();
-      setListMsg({ ok: true, text: `Seller ${x.name} deleted` });
+      setListMsg({ ok: true, text: `Seller ${x.name} deleted.` });
       reloadSellers();
     } catch (e) {
       setListMsg({ ok: false, text: e.message });
@@ -51,73 +48,153 @@ export default function Purchase() {
   };
 
   return (
-    <>
-    <section className="two-col">
-      <form onSubmit={f.submit((v) => api.post('/api/purchases', v), 'Purchase recorded - car is now in preparation')}>
-        <h2>Record a purchase</h2>
-        <Field label="Seller">
-          <select value={f.values.seller_id} onChange={f.set('seller_id')} required>
-            <option value="">Choose seller...</option>
-            {sellers.map((x) => <option key={x.seller_id} value={x.seller_id}>{x.name} ({x.seller_type})</option>)}
-          </select>
-        </Field>
-        <div className="grid">
-          <Field label="Model"><input value={f.values.model} onChange={f.set('model')} required /></Field>
-          <Field label="Colour"><input value={f.values.colour} onChange={f.set('colour')} required /></Field>
-          <Field label="Registration"><input value={f.values.registration} onChange={f.set('registration')} required /></Field>
-          <Field label="Chassis no."><input value={f.values.chassis_no} onChange={f.set('chassis_no')} required /></Field>
-          <Field label="Engine no."><input value={f.values.engine_no} onChange={f.set('engine_no')} required /></Field>
-          <Field label="Buying price (Rs)"><input type="number" min="1" value={f.values.buying_price} onChange={f.set('buying_price')} required /></Field>
-          <Field label="Purchase date"><input type="date" value={f.values.purchase_date} onChange={f.set('purchase_date')} /></Field>
-          <PaymentFields values={f.values} set={f.set} />
-        </div>
-        <button type="submit">Record purchase</button>
-        <Msg msg={f.msg} />
-      </form>
+    <div className="stack">
+      <div className="two-col">
+        <form className="form-card" onSubmit={f.submit((v) => api.post('/api/purchases', v), 'Purchase recorded — car is now in preparation.')}>
+          <div className="section-head">
+            <div>
+              <h3>Purchase details</h3>
+              <p>Enter the seller, vehicle, and payment information for the new purchase.</p>
+            </div>
+          </div>
 
-      <form className="side" onSubmit={s.submit(saveSeller, editId ? 'Seller updated' : 'Seller added')}>
-        <h3>{editId ? `Edit seller #${editId}` : 'New seller'}</h3>
-        <Field label="Name"><input value={s.values.name} onChange={s.set('name')} required /></Field>
-        <Field label="Type">
-          <select value={s.values.seller_type} onChange={s.set('seller_type')}>
-            <option value="customer">Customer</option>
-            <option value="dealer">Dealer</option>
-            <option value="mechanic">Mechanic</option>
-          </select>
-        </Field>
-        <Field label="CNIC"><input value={s.values.cnic} onChange={s.set('cnic')} placeholder="42101-1234567-1" required /></Field>
-        <Field label="CNIC expiry"><input type="date" value={s.values.cnic_expiry} onChange={s.set('cnic_expiry')} required /></Field>
-        <Field label="Address"><input value={s.values.address} onChange={s.set('address')} required /></Field>
-        <Field label="Business address"><input value={s.values.business_address} onChange={s.set('business_address')} /></Field>
-        <button type="submit">{editId ? 'Save changes' : 'Add seller'}</button>
-        {editId && <button type="button" className="ghost" onClick={cancelEdit}>Cancel</button>}
-        <Msg msg={s.msg} />
-      </form>
-    </section>
-    <section className="spaced">
-      <h3>Sellers</h3>
-      <Msg msg={listMsg} />
-      <ErrorLine error={sellersError} />
-      <table>
-        <thead><tr><th>#</th><th>Name</th><th>Type</th><th>CNIC</th><th>CNIC expiry</th><th>Address</th><th></th></tr></thead>
-        <tbody>
-          {sellers.map((x) => (
-            <tr key={x.seller_id}>
-              <td>{x.seller_id}</td><td>{x.name}</td><td>{x.seller_type}</td><td>{x.cnic}</td>
-              <td>{day(x.cnic_expiry)}</td><td>{x.address}</td>
-              <td className="actions">
-                <button className="small" onClick={() => startEdit(x)}>Edit</button>
-                <button className="small danger" onClick={() => removeSeller(x)}>Delete</button>
-              </td>
-            </tr>
-          ))}
-          {sellers.length === 0 && !sellersError && <tr><td colSpan="7" className="empty">No sellers yet</td></tr>}
-        </tbody>
-      </table>
-    </section>
-    <section className="spaced">
-      <Buyback onDone={reloadSellers} />
-    </section>
-    </>
+          <Field label="Seller">
+            <select value={f.values.seller_id} onChange={f.set('seller_id')} required>
+              <option value="">Select a seller...</option>
+              {sellers.map((x) => <option key={x.seller_id} value={x.seller_id}>{x.name} ({x.seller_type})</option>)}
+            </select>
+          </Field>
+
+          <div className="divider" />
+
+          <div className="grid">
+            <Field label="Model">
+              <input value={f.values.model} onChange={f.set('model')} placeholder="e.g. Toyota Corolla GLi" required />
+            </Field>
+            <Field label="Colour">
+              <input value={f.values.colour} onChange={f.set('colour')} placeholder="e.g. White" required />
+            </Field>
+            <Field label="Registration">
+              <input value={f.values.registration} onChange={f.set('registration')} placeholder="e.g. LEA-21-1234" required />
+            </Field>
+            <Field label="Chassis no.">
+              <input value={f.values.chassis_no} onChange={f.set('chassis_no')} required />
+            </Field>
+            <Field label="Engine no.">
+              <input value={f.values.engine_no} onChange={f.set('engine_no')} required />
+            </Field>
+            <Field label="Buying price (Rs)">
+              <input type="number" min="1" value={f.values.buying_price} onChange={f.set('buying_price')} placeholder="0" required />
+            </Field>
+            <Field label="Purchase date">
+              <input type="date" value={f.values.purchase_date} onChange={f.set('purchase_date')} />
+            </Field>
+            <PaymentFields values={f.values} set={f.set} />
+          </div>
+
+          <div className="btn-row">
+            <button type="submit" className="btn">Record purchase</button>
+            <span className="inline-note">The car will be added with status “in preparation”.</span>
+          </div>
+          <Msg msg={f.msg} />
+        </form>
+
+        <form className="form-card" onSubmit={s.submit(saveSeller, editId ? 'Seller updated successfully.' : 'Seller added successfully.')}>
+          <div className="section-head">
+            <div>
+              <h3>{editId ? `Edit seller #${editId}` : 'Add a seller'}</h3>
+              <p>{editId ? 'Update the seller details, then save your changes.' : 'Create a seller record you can use for purchases.'}</p>
+            </div>
+          </div>
+
+          <div className="stack">
+            <Field label="Name">
+              <input value={s.values.name} onChange={s.set('name')} placeholder="Full name" required />
+            </Field>
+            <Field label="Type">
+              <select value={s.values.seller_type} onChange={s.set('seller_type')}>
+                <option value="customer">Customer</option>
+                <option value="dealer">Dealer</option>
+                <option value="mechanic">Mechanic</option>
+              </select>
+            </Field>
+            <Field label="CNIC">
+              <input value={s.values.cnic} onChange={s.set('cnic')} placeholder="42101-1234567-1" required />
+            </Field>
+            <Field label="CNIC expiry">
+              <input type="date" value={s.values.cnic_expiry} onChange={s.set('cnic_expiry')} required />
+            </Field>
+            <Field label="Address">
+              <input value={s.values.address} onChange={s.set('address')} placeholder="Street, city" required />
+            </Field>
+            <Field label="Business address (optional)">
+              <input value={s.values.business_address} onChange={s.set('business_address')} placeholder="Optional" />
+            </Field>
+          </div>
+
+          <div className="btn-row" style={{ marginTop: 20 }}>
+            <button type="submit" className="btn btn-secondary">{editId ? 'Save changes' : 'Add seller'}</button>
+            {editId && <button type="button" className="btn btn-ghost" onClick={cancelEdit}>Cancel</button>}
+          </div>
+          <Msg msg={s.msg} />
+        </form>
+      </div>
+
+      <section className="card">
+        <div className="card-body">
+          <div className="section-head">
+            <div>
+              <h3>Sellers</h3>
+              <p>People and dealers you buy vehicles from.</p>
+            </div>
+            <span className="count-pill">{sellers.length} {sellers.length === 1 ? 'seller' : 'sellers'}</span>
+          </div>
+          <Msg msg={listMsg} />
+          <ErrorLine error={sellersError} />
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Name</th>
+                  <th>Type</th>
+                  <th>CNIC</th>
+                  <th>CNIC expiry</th>
+                  <th>Address</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sellers.map((x) => (
+                  <tr key={x.seller_id}>
+                    <td className="row-muted mono">#{x.seller_id}</td>
+                    <td><strong>{x.name}</strong></td>
+                    <td style={{ textTransform: 'capitalize' }}>{x.seller_type}</td>
+                    <td className="mono">{x.cnic}</td>
+                    <td className="mono">{day(x.cnic_expiry)}</td>
+                    <td>{x.address}</td>
+                    <td className="actions">
+                      <div className="actions-inner">
+                        <button className="btn btn-secondary btn-sm" type="button" onClick={() => startEdit(x)}>Edit</button>
+                        <button className="btn btn-danger btn-sm" type="button" onClick={() => removeSeller(x)}>Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {sellers.length === 0 && !sellersError && (
+                  <EmptyRow colSpan={7} title="No sellers yet" text="Add a seller to record your first purchase." />
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="card-body">
+          <Buyback onDone={reloadSellers} />
+        </div>
+      </section>
+    </div>
   );
 }
